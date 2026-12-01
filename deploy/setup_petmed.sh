@@ -74,7 +74,12 @@ if [ ! -f /etc/nginx/sites-available/petmed ] || ! sudo grep -q "listen 443" /et
   sed "s|__DOMAIN__|$DOMAIN|g" "$SRC/deploy/nginx-petmed.conf" | sudo tee /etc/nginx/sites-available/petmed > /dev/null
 fi
 sudo ln -sf /etc/nginx/sites-available/petmed /etc/nginx/sites-enabled/petmed
-sudo nginx -t
+if ! sudo nginx -t; then
+  # Protege o AgroClima: um site quebrado nunca fica ativo esperando o próximo reload
+  sudo rm -f /etc/nginx/sites-enabled/petmed
+  echo "!! Configuração do nginx do PetMed inválida. Site desativado; o AgroClima não foi afetado."
+  exit 1
+fi
 sudo systemctl reload nginx
 
 echo "== 8/8 Cron (lembretes a cada minuto + backup diário) e HTTPS"
