@@ -1,0 +1,5 @@
+# Uploads: nunca executar scripts (Apache). No nginx a regra equivalente está em deploy/nginx-petmed.conf
+<FilesMatch "\.(php|phtml|phar|pl|py|cgi|sh)$">
+  Require all denied
+</FilesMatch>
+php_flag engine off

@@ -1,0 +1,5 @@
+/vendor/
+/.env
+/storage/
+/public/uploads/*
+!/public/uploads/.htaccess

@@ -1,0 +1,10 @@
+{
+  "name": "petmed/control",
+  "description": "Pet Med Control - lembretes de medicamentos para pets",
+  "type": "project",
+  "require": {
+    "php": ">=8.1",
+    "minishlink/web-push": "^9.0"
+  },
+  "config": { "platform-check": false, "optimize-autoloader": true }
+}
