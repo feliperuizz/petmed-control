@@ -40,7 +40,7 @@ ssh -i "E:\Downloads\ssh-key-2026-11-24.key" ubuntu@136.248.114.242
 Dentro da VM, clone o repositório (só na primeira vez):
 
 ```bash
-git clone https://github.com/SEU_USUARIO/petmed-control.git ~/petmed
+git clone https://github.com/feliperuizz/petmed-control.git ~/petmed
 ```
 
 > Se o repositório for **privado**, o `git clone` pede usuário e senha. Use seu usuário do GitHub e, no lugar da senha, um **token** (GitHub → Settings → Developer settings → Personal access tokens → *Fine-grained*, com permissão de leitura só nesse repositório).
