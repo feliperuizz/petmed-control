@@ -2,7 +2,7 @@
 
 Sistema web instalável (PWA) para controlar os remédios de um pet. Ele avisa no celular e no computador, **mesmo com o navegador fechado**, na hora de cada dose. Opcionalmente, também faz a Alexa anunciar o lembrete em voz alta.
 
-- **Stack:** PHP 8.2+ · MariaDB/MySQL · Bootstrap 5 · Web Push (VAPID) · Cron do Linux
+- **Stack:** PHP 8.1+ · MariaDB/MySQL · Bootstrap 5 · Web Push (VAPID) · Cron do Linux
 - **Hospedagem:** Oracle Cloud (Ubuntu), na mesma VM do AgroClima. Veja **[INSTALL_ORACLE.md](INSTALL_ORACLE.md)**
 
 ## Funcionalidades

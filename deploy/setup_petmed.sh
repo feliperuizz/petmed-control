@@ -11,16 +11,16 @@ DOMAIN="${1:?Informe o domínio. Ex.: bash setup_petmed.sh remedio.rumo.tec.br e
 EMAIL="${2:?Informe um e-mail (usado no certificado HTTPS e nas chaves VAPID)}"
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP=/var/www/petmed
-PHPV=8.3
 export DEBIAN_FRONTEND=noninteractive
 
-echo "== 1/8 Pacotes (PHP $PHPV, MariaDB, certbot)"
-if ! command -v php$PHPV >/dev/null; then
-  sudo apt-get update -y
-  sudo apt-get install -y software-properties-common
-  sudo add-apt-repository -y ppa:ondrej/php
+# O PPA ondrej/php foi congelado: remove se tiver sido adicionado e usa o PHP oficial do Ubuntu (8.1 no 22.04)
+if ls /etc/apt/sources.list.d/ondrej-ubuntu-php* >/dev/null 2>&1; then
+  sudo rm -f /etc/apt/sources.list.d/ondrej-ubuntu-php* /etc/apt/trusted.gpg.d/ondrej-ubuntu-php.gpg
 fi
 sudo apt-get update -y
+PHPV="$(apt-cache policy php-fpm | sed -n 's/.*Candidate: [0-9]*:\{0,1\}\([0-9]\+\.[0-9]\+\).*/\1/p' | head -1)"
+PHPV="${PHPV:-8.1}"
+echo "== 1/8 Pacotes (PHP $PHPV, MariaDB, certbot)"
 sudo apt-get install -y php$PHPV-fpm php$PHPV-cli php$PHPV-mysql php$PHPV-curl php$PHPV-mbstring \
   php$PHPV-gd php$PHPV-xml php$PHPV-gmp php$PHPV-intl php$PHPV-zip php$PHPV-bcmath \
   mariadb-server certbot python3-certbot-nginx rsync unzip nginx

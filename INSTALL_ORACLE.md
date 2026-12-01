@@ -57,7 +57,7 @@ Ele faz tudo sozinho. Leva de 5 a 10 minutos na primeira vez:
 
 | Etapa | O que acontece |
 |---|---|
-| Dependências | Instala PHP 8.3 (PPA ondrej), extensões, MariaDB, Composer e certbot |
+| Dependências | Instala PHP 8.1 (oficial do Ubuntu), extensões, MariaDB, Composer e certbot |
 | Banco de dados | Configura o MariaDB em modo econômico (a VM tem 1 GB). Cria o banco `petmed` e um usuário com senha aleatória |
 | Código | Copia o código para `/var/www/petmed` e roda `composer install` |
 | `.env` | Gera o `.env` com `APP_KEY` e chaves **VAPID** novas, e aplica o `sql/schema.sql` |
@@ -125,8 +125,8 @@ O script é idempotente. Ele **não** mexe no `.env`, nas fotos nem no banco, s�
 ### Cron (`/etc/cron.d/petmed`)
 
 ```
-* * * * * www-data php8.3 /var/www/petmed/cron/send_notifications.php >> /var/www/petmed/storage/logs/cron.log 2>&1
-0 3 * * * www-data php8.3 /var/www/petmed/cron/backup.php >> /var/www/petmed/storage/logs/backup.log 2>&1
+* * * * * www-data php8.1 /var/www/petmed/cron/send_notifications.php >> /var/www/petmed/storage/logs/cron.log 2>&1
+0 3 * * * www-data php8.1 /var/www/petmed/cron/backup.php >> /var/www/petmed/storage/logs/backup.log 2>&1
 ```
 
 O cron:
@@ -191,7 +191,7 @@ Como os anúncios funcionam:
 | Certbot falhou | O DNS ainda não propagou. Espere e rode `sudo certbot --nginx -d remedio.rumo.tec.br` |
 | "Notificações desativadas" no iPhone | Precisa estar **instalado na Tela de Início** e aberto pelo ícone (iOS 16.4+) |
 | Teste não chega no Android | Desative a economia de bateria para o Chrome e confira se as notificações do Chrome estão permitidas no sistema |
-| Lembretes não saem | Veja `tail -f /var/www/petmed/storage/logs/cron.log`. Teste manualmente com `sudo -u www-data php8.3 /var/www/petmed/cron/send_notifications.php -v` |
+| Lembretes não saem | Veja `tail -f /var/www/petmed/storage/logs/cron.log`. Teste manualmente com `sudo -u www-data php8.1 /var/www/petmed/cron/send_notifications.php -v` |
 | Erro 500 | Veja `/var/www/petmed/storage/logs/php-error.log` |
 | Alexa não fala | Ajustes → Alexa → **Testar conexão**. HTTP 401 = token errado. "Sem conexão" = o HA não está acessível pela internet |
 | AgroClima parou | Os dois sistemas são independentes. Confira com `sudo systemctl status agroclima nginx` |
@@ -199,7 +199,7 @@ Como os anúncios funcionam:
 ### Comandos úteis
 
 ```bash
-sudo systemctl status php8.3-fpm mariadb nginx
+sudo systemctl status php8.1-fpm mariadb nginx
 tail -n 50 /var/www/petmed/storage/logs/cron.log
 sudo mysql petmed -e "SELECT * FROM notification_events ORDER BY id DESC LIMIT 10;"
 free -h          # memória (MariaDB e PHP foram configurados para gastar pouco)
