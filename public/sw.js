@@ -3,7 +3,7 @@
  * - Botões "Administrado" e "Adiar" direto na notificação
  * - Cache do app para abrir rápido e mostrar uma página offline
  */
-const VERSION = 'petmed-v2';
+const VERSION = 'petmed-v3';
 const SHELL = [
   'offline.html',
   'assets/app.css?v=2',
@@ -64,10 +64,15 @@ self.addEventListener('push', (event) => {
     badge: data.badge || 'assets/icons/badge-96.png',
     tag: data.tag || 'petmed',
     renotify: true,
-    requireInteraction: !!data.doseId,
+    requireInteraction: !!(data.doseId || data.doseIds),
     vibrate: [300, 120, 300, 120, 300],
     timestamp: Date.now(),
-    data: { url: data.url || './', doseId: data.doseId || null, token: data.token || null },
+    // uma dose (doseId/token) ou várias do mesmo horário (doseIds/tokens)
+    data: {
+      url: data.url || './',
+      doseIds: data.doseIds || (data.doseId ? [data.doseId] : []),
+      tokens: data.tokens || (data.token ? [data.token] : []),
+    },
   };
   if (data.image) options.image = data.image;
   if (data.actions && 'actions' in Notification.prototype) options.actions = data.actions.slice(0, 2);
@@ -80,21 +85,37 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   const n = event.notification;
-  const { url, doseId, token } = n.data || {};
+  const d = n.data || {};
+  const url = d.url;
+  // compatível com notificações antigas (doseId/token)
+  const ids = d.doseIds || (d.doseId ? [d.doseId] : []);
+  const tokens = d.tokens || (d.token ? [d.token] : []);
   n.close();
 
-  if ((event.action === 'done' || event.action === 'snooze') && doseId && token) {
-    const body = new URLSearchParams({ id: doseId, t: token, action: event.action });
-    event.waitUntil(
-      fetch(new URL('api/dose_action.php', self.registration.scope), { method: 'POST', body })
-        .then((r) => r.json())
-        .then((j) => self.registration.showNotification(j.ok ? (event.action === 'done' ? '✅ Dose registrada' : '⏰ Lembrete adiado') : 'Não foi possível registrar', {
-          body: j.ok ? j.msg : (j.error || 'Abra o app para confirmar.'),
+  if ((event.action === 'done' || event.action === 'snooze') && ids.length && ids.length === tokens.length) {
+    const endpoint = new URL('api/dose_action.php', self.registration.scope);
+    event.waitUntil((async () => {
+      const results = [];
+      for (let i = 0; i < ids.length; i++) {
+        const body = new URLSearchParams({ id: ids[i], t: tokens[i], action: event.action });
+        try {
+          results.push(await fetch(endpoint, { method: 'POST', body }).then((r) => r.json()));
+        } catch (e) {
+          results.push({ ok: false });
+        }
+      }
+      const okCount = results.filter((j) => j.ok).length;
+      if (!okCount) return openUrl(url);
+      const many = ids.length > 1;
+      await self.registration.showNotification(
+        event.action === 'done' ? (many ? `✅ ${okCount} doses registradas` : '✅ Dose registrada') : (many ? '⏰ Lembretes adiados' : '⏰ Lembrete adiado'),
+        {
+          body: many ? (okCount < ids.length ? `${ids.length - okCount} não puderam ser registradas. Abra o app.` : 'Tudo certo.') : (results[0].msg || ''),
           icon: 'assets/icons/icon-192.png', badge: 'assets/icons/badge-96.png', tag: 'petmed-ack',
-        }))
-        .then(() => notifyClients({ type: 'refresh' }))
-        .catch(() => openUrl(url))
-    );
+        }
+      );
+      await notifyClients({ type: 'refresh' });
+    })());
     return;
   }
   event.waitUntil(openUrl(url || './'));
