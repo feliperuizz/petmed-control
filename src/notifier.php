@@ -80,6 +80,22 @@ function run_notifier(?DateTimeImmutable $now = null): array
             $stats['skipped']++;
         }
         $r = send_dose_notification($d, $send);
+        // Se nenhum aparelho recebeu (serviço de push recusou ou fora do ar), libera a etapa para
+        // nova tentativa no próximo minuto, por até 10 minutos depois do horário da etapa.
+        if ($r !== null && $r['push']['ok'] === 0 && $r['push']['failed'] > 0) {
+            $stageAt = match (true) {
+                str_starts_with($send, 'snooze') => strtotime((string) $d['snooze_until']),
+                $send === 'pre' => $sched - $advance * 60,
+                $send === 'r5' => $sched + 5 * 60,
+                $send === 'r15' => $sched + 15 * 60,
+                $send === 'late' => $sched + $late * 60,
+                default => $sched,
+            };
+            if ($t - $stageAt < 10 * 60) {
+                q('DELETE FROM notification_events WHERE id = ?', [$r['event_id']]);
+                app_log('push', "Dose {$d['id']} etapa $send: nenhum aparelho recebeu; nova tentativa no próximo minuto.");
+            }
+        }
         if ($r !== null) {
             $stats['sent']++;
             $stats['push_ok'] += $r['push']['ok'];
@@ -102,7 +118,7 @@ function send_dose_notification(array $d, string $stage): ?array
     $eventId = (int) db()->lastInsertId();
 
     $payload = build_push_payload($d, $stage);
-    $push = push_send($payload, null, 'dose' . $d['id']);
+    $push = push_send($payload);
     q('UPDATE notification_events SET push_ok = ?, push_failed = ? WHERE id = ?', [$push['ok'], $push['failed'], $eventId]);
 
     // Alexa via Home Assistant: módulo independente; uma falha aqui não afeta o push
@@ -117,7 +133,7 @@ function send_dose_notification(array $d, string $stage): ?array
         app_log('homeassistant', 'Erro: ' . $e->getMessage());
         $ha = ['ok' => false];
     }
-    return ['push' => $push, 'ha' => $ha];
+    return ['push' => $push, 'ha' => $ha, 'event_id' => $eventId];
 }
 
 function build_push_payload(array $d, string $stage): array
