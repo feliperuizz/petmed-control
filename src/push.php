@@ -49,13 +49,13 @@ function push_send(array $payload, ?array $onlyIds = null, ?string $topic = null
     $byEndpoint = [];
     foreach ($subs as $s) {
         $byEndpoint[$s['endpoint']] = $s;
-        $opts = $topic ? ['topic' => substr(preg_replace('/[^A-Za-z0-9_-]/', '', $topic), 0, 32)] : [];
+        // Sem o cabeçalho "Topic": o push da Apple (iPhone) recusa com HTTP 400 e não traz benefício aqui
         $webPush->queueNotification(Subscription::create([
             'endpoint'        => $s['endpoint'],
             'publicKey'       => $s['p256dh'],
             'authToken'       => $s['auth'],
             'contentEncoding' => 'aes128gcm',
-        ]), $json, $opts);
+        ]), $json);
     }
 
     foreach ($webPush->flush() as $report) {
@@ -69,7 +69,9 @@ function push_send(array $payload, ?array $onlyIds = null, ?string $topic = null
         }
         $result['failed']++;
         $code = $report->getResponse() ? $report->getResponse()->getStatusCode() : 0;
-        $result['errors'][] = ($s['device_name'] ?? 'dispositivo') . ": HTTP $code " . mb_substr($report->getReason(), 0, 150);
+        // O motivo real vem no corpo da resposta (ex.: {"reason":"BadWebPushTopic"}), não na mensagem do Guzzle
+        $body = trim((string) $report->getResponseContent());
+        $result['errors'][] = ($s['device_name'] ?? 'dispositivo') . ": HTTP $code " . ($body !== '' ? mb_substr($body, 0, 200) : mb_substr($report->getReason(), 0, 150));
         if ($s) {
             if ($report->isSubscriptionExpired()) {
                 q('DELETE FROM push_subscriptions WHERE id = ?', [$s['id']]);
