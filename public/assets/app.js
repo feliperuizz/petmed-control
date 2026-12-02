@@ -235,6 +235,14 @@
       const r = await api('api/push.php', { action: 'test', endpoint: sub && sub.endpoint });
       toast(r.ok ? r.msg + ' Confira a notificação.' : (r.error || r.msg), r.ok ? 'success' : 'danger');
     };
+    $('#btnTestDose') && ($('#btnTestDose').onclick = async () => {
+      const btn = $('#btnTestDose');
+      btn.disabled = true;
+      const r = await api('api/push.php', { action: 'test_dose' });
+      btn.disabled = false;
+      $('#testResult').innerHTML = `<div class="alert alert-${r.ok ? 'success' : 'warning'} small mb-0"></div>`;
+      $('#testResult div').textContent = (r.msg || r.error) + (r.errors && r.errors.length ? ' — ' + r.errors.join('; ') : '');
+    });
     $('#btnTestAll') && ($('#btnTestAll').onclick = async () => {
       const r = await api('api/push.php', { action: 'test' });
       $('#testResult').innerHTML = `<div class="alert alert-${r.ok ? 'success' : 'warning'} small mb-0"></div>`;

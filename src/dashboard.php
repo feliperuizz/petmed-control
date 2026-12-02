@@ -1,25 +1,30 @@
 <?php
 declare(strict_types=1);
 
-const DOSE_SELECT = "SELECT d.*, m.name, m.dosage, m.unit, m.photo, m.admin_type, m.instructions
-                       FROM doses d JOIN medications m ON m.id = d.medication_id";
+const DOSE_SELECT = "SELECT d.*, m.name, m.dosage, m.unit, m.photo, m.admin_type, m.instructions, m.pet_id,
+                            p.name AS pet_name, p.photo AS pet_photo
+                       FROM doses d JOIN medications m ON m.id = d.medication_id JOIN pets p ON p.id = m.pet_id";
 
 function dashboard_data(): array
 {
     $today = date('Y-m-d');
-    $todayDoses = q(DOSE_SELECT . " WHERE d.scheduled_at BETWEEN ? AND ? AND (m.status = 'active' OR d.status <> 'pending')
-                    ORDER BY d.scheduled_at", ["$today 00:00:00", "$today 23:59:59"])->fetchAll();
+    $p = ["$today 00:00:00", "$today 23:59:59"];
+    $pw = pet_where($p);
+    $todayDoses = q(DOSE_SELECT . " WHERE d.scheduled_at BETWEEN ? AND ? AND (m.status = 'active' OR d.status <> 'pending') $pw
+                    ORDER BY d.scheduled_at", $p)->fetchAll();
 
     // Doses que precisam de atenção: vencidas e não confirmadas nas últimas 48h (incluindo adiadas)
+    $p = [];
+    $pw = pet_where($p);
     $attention = q(DOSE_SELECT . " WHERE d.status IN ('pending','postponed') AND d.scheduled_at <= NOW()
-                    AND d.scheduled_at >= NOW() - INTERVAL 48 HOUR AND m.status = 'active'
-                    ORDER BY d.scheduled_at")->fetchAll();
+                    AND d.scheduled_at >= NOW() - INTERVAL 48 HOUR AND m.status = 'active' $pw
+                    ORDER BY d.scheduled_at", $p)->fetchAll();
 
-    $next = q(DOSE_SELECT . " WHERE d.status = 'pending' AND d.scheduled_at > NOW() AND m.status = 'active'
-                    ORDER BY d.scheduled_at LIMIT 4")->fetchAll();
+    $next = q(DOSE_SELECT . " WHERE d.status = 'pending' AND d.scheduled_at > NOW() AND m.status = 'active' $pw
+                    ORDER BY d.scheduled_at LIMIT 4", $p)->fetchAll();
 
-    $recent = q(DOSE_SELECT . " WHERE d.status IN ('administered','skipped')
-                    ORDER BY COALESCE(d.administered_at, d.updated_at) DESC LIMIT 6")->fetchAll();
+    $recent = q(DOSE_SELECT . " WHERE d.status IN ('administered','skipped') $pw
+                    ORDER BY COALESCE(d.administered_at, d.updated_at) DESC LIMIT 6", $p)->fetchAll();
 
     $counts = ['done' => 0, 'skipped' => 0, 'late' => 0, 'due' => 0, 'snoozed' => 0, 'upcoming' => 0];
     foreach ($todayDoses as $d) {
@@ -31,7 +36,7 @@ function dashboard_data(): array
             $lateTotal++;
         }
     }
-    $activeMeds = (int) q("SELECT COUNT(*) FROM medications WHERE status = 'active'")->fetchColumn();
+    $activeMeds = (int) q("SELECT COUNT(*) FROM medications m WHERE m.status = 'active' $pw", $p)->fetchColumn();
 
     return compact('todayDoses', 'attention', 'next', 'recent', 'counts', 'lateTotal', 'activeMeds');
 }
@@ -52,7 +57,7 @@ function render_dose_card(array $d, bool $actions = true): string
     $html = '<div class="dose-card border-start border-4 border-' . $color . '" data-dose="' . $id . '">'
         . '<a href="dose.php?id=' . $id . '" class="dose-main">'
         . '<img src="' . $img . '" alt="" class="dose-thumb" loading="lazy">'
-        . '<div class="flex-grow-1 min-w-0"><div class="fw-semibold text-truncate">' . e($d['name']) . '</div>'
+        . '<div class="flex-grow-1 min-w-0">' . pet_tag($d) . '<div class="fw-semibold text-truncate">' . e($d['name']) . '</div>'
         . '<div class="small text-body-secondary">' . e(dosage_text($d)) . ' · ' . e(ADMIN_TYPES[$d['admin_type']][0] ?? '') . '</div>'
         . '<div class="small">' . e($when) . '</div></div>'
         . '<div class="ms-2 text-end">' . state_badge($state) . '</div></a>';

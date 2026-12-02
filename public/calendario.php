@@ -12,6 +12,7 @@ $selDay = preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['d'] ?? '') ? $_GET['d'] : (
 $sql = DOSE_SELECT . ' WHERE d.scheduled_at BETWEEN ? AND ?';
 $params = [$first->format('Y-m-d 00:00:00'), $last->format('Y-m-d H:i:s')];
 if ($medId) { $sql .= ' AND d.medication_id = ?'; $params[] = $medId; }
+$sql .= pet_where($params);
 $items = [];
 $seen = [];
 foreach (q($sql . ' ORDER BY d.scheduled_at', $params)->fetchAll() as $d) {
@@ -22,19 +23,23 @@ foreach (q($sql . ' ORDER BY d.scheduled_at', $params)->fetchAll() as $d) {
 // Projeção dos dias futuros além do que já foi gerado (para planejar o tratamento)
 $fromProj = max(now(), $first);
 if ($fromProj <= $last) {
-    $mq = "SELECT * FROM medications WHERE status = 'active'" . ($medId ? ' AND id = ' . $medId : '');
-    foreach (q($mq)->fetchAll() as $m) {
+    $mp = [];
+    $mq = "SELECT m.*, pt.name AS pet_name, pt.photo AS pet_photo FROM medications m JOIN pets pt ON pt.id = m.pet_id
+            WHERE m.status = 'active'" . ($medId ? ' AND m.id = ' . $medId : '') . pet_where($mp);
+    foreach (q($mq, $mp)->fetchAll() as $m) {
         foreach (med_occurrences($m, med_times((int) $m['id']), $fromProj, $last) as $dt) {
             if (isset($seen[$m['id'] . '|' . $dt])) continue;
             $items[substr($dt, 0, 10)][] = ['id' => 0, 'scheduled_at' => $dt, 'name' => $m['name'], 'dosage' => $m['dosage'], 'unit' => $m['unit'],
-                'photo' => $m['photo'], 'status' => 'pending', 'administered_at' => null, 'state' => 'upcoming'];
+                'photo' => $m['photo'], 'status' => 'pending', 'administered_at' => null, 'state' => 'upcoming',
+                'pet_name' => $m['pet_name'], 'pet_photo' => $m['pet_photo']];
         }
     }
     foreach ($items as &$list) usort($list, fn($a, $b) => strcmp($a['scheduled_at'], $b['scheduled_at']));
     unset($list);
 }
 
-$meds = q('SELECT id, name FROM medications ORDER BY name')->fetchAll();
+$mp = [];
+$meds = q('SELECT m.id, m.name FROM medications m WHERE 1=1' . pet_where($mp) . ' ORDER BY m.name', $mp)->fetchAll();
 $prev = $first->modify('-1 month')->format('Y-m');
 $next = $first->modify('+1 month')->format('Y-m');
 $qs = fn(array $extra) => '?' . http_build_query(array_merge(['m' => $ym, 'med' => $medId ?: null], $extra));
@@ -48,6 +53,7 @@ page_header('Calendário', 'calendario');
       <?php foreach ($meds as $m): ?><option value="<?= (int) $m['id'] ?>" <?= $medId === (int) $m['id'] ? 'selected' : '' ?>><?= e($m['name']) ?></option><?php endforeach; ?>
     </select></form>
 </div>
+<?= pet_filter_bar(['m' => $ym]) ?>
 
 <div class="card section-card mb-3">
   <div class="card-header d-flex justify-content-between align-items-center">
@@ -92,7 +98,7 @@ page_header('Calendário', 'calendario');
         <<?= $d['id'] ? 'a href="dose.php?id=' . (int) $d['id'] . '"' : 'div' ?> class="list-group-item <?= $d['id'] ? 'list-group-item-action' : '' ?> d-flex align-items-center gap-2">
           <span class="fw-bold" style="width:3.2rem"><?= fmt_time($d['scheduled_at']) ?></span>
           <img src="<?= e(photo_url($d['photo'])) ?>" class="dose-thumb sm" alt="">
-          <span class="flex-grow-1"><?= e($d['name']) ?> <small class="text-body-secondary"><?= e(dosage_text($d)) ?></small></span>
+          <span class="flex-grow-1"><?= pet_tag($d) ?><?= e($d['name']) ?> <small class="text-body-secondary"><?= e(dosage_text($d)) ?></small></span>
           <?= state_badge($d['state']) ?>
         </<?= $d['id'] ? 'a' : 'div' ?>>
       <?php endforeach; ?>

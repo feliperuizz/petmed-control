@@ -34,7 +34,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect('medicamentos.php');
 }
 
-$meds = q('SELECT * FROM medications ORDER BY FIELD(status, "active", "paused", "finished"), name')->fetchAll();
+$p = [];
+$pw = pet_where($p);
+$meds = q('SELECT m.*, pt.name AS pet_name, pt.photo AS pet_photo FROM medications m JOIN pets pt ON pt.id = m.pet_id
+            WHERE 1=1' . $pw . ' ORDER BY FIELD(m.status, "active", "paused", "finished"), m.name', $p)->fetchAll();
 $nextByMed = [];
 foreach (q("SELECT medication_id, MIN(scheduled_at) AS nxt FROM doses WHERE status = 'pending' AND scheduled_at > NOW() GROUP BY medication_id")->fetchAll() as $r) {
     $nextByMed[$r['medication_id']] = $r['nxt'];
@@ -47,6 +50,7 @@ page_header('Remédios', 'medicamentos');
   <h1 class="h4 fw-bold mb-0"><i class="bi bi-capsule-pill text-primary"></i> Remédios</h1>
   <a href="medicamento.php" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Novo</a>
 </div>
+<?= pet_filter_bar() ?>
 
 <?php if (!$meds): ?>
   <div class="card section-card"><div class="card-body empty-state">
@@ -67,6 +71,7 @@ page_header('Remédios', 'medicamentos');
             <span class="badge text-bg-light"><i class="bi <?= $typeIcon ?>"></i> <?= e($typeLabel) ?></span>
           </div>
           <div class="card-body">
+            <?= pet_tag($m) ?>
             <h3 class="h5 fw-bold mb-1"><?= e($m['name']) ?></h3>
             <div class="mb-2"><span class="badge bg-primary-subtle text-primary-emphasis fs-6"><?= e(dosage_text($m)) ?></span></div>
             <div class="small"><i class="bi bi-clock"></i> <?= e(schedule_text($m)) ?></div>

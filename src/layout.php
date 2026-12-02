@@ -32,14 +32,14 @@ function page_header(string $title, string $active = '', bool $bare = false): vo
   <meta name="apple-mobile-web-app-title" content="PetMed">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
-  <link href="assets/app.css?v=1" rel="stylesheet">
+  <link href="assets/app.css?v=2" rel="stylesheet">
 </head>
 <body class="<?= $bare ? 'bare' : 'with-nav' ?>">
 <?php if (!$bare && $user): ?>
   <nav class="navbar navbar-expand-md app-navbar sticky-top">
     <div class="container">
       <a class="navbar-brand d-flex align-items-center gap-2" href="index.php">
-        <img src="<?= e($pet && $pet['photo'] ? $pet['photo'] : 'assets/icons/icon-192.png') ?>" class="brand-avatar" alt="">
+        <img src="<?= e($pet && $pet['photo'] && !(multi_pets() && !pet_filter()) ? $pet['photo'] : 'assets/icons/icon-192.png') ?>" class="brand-avatar" alt="">
         <span><strong>PetMed</strong> <span class="d-none d-sm-inline fw-normal opacity-75">Control</span></span>
       </a>
       <ul class="navbar-nav ms-auto d-none d-md-flex flex-row gap-1">
@@ -92,7 +92,7 @@ function page_footer(string $active = '', bool $bare = false): void
 <?php endif; ?>
   <div class="toast-container position-fixed top-0 end-0 p-3" id="toastBox"></div>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="assets/app.js?v=1"></script>
+  <script src="assets/app.js?v=2"></script>
 </body>
 </html>
 <?php

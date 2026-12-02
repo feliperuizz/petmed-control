@@ -3,11 +3,11 @@
  * - Botões "Administrado" e "Adiar" direto na notificação
  * - Cache do app para abrir rápido e mostrar uma página offline
  */
-const VERSION = 'petmed-v1';
+const VERSION = 'petmed-v2';
 const SHELL = [
   'offline.html',
-  'assets/app.css?v=1',
-  'assets/app.js?v=1',
+  'assets/app.css?v=2',
+  'assets/app.js?v=2',
   'assets/icons/icon-192.png',
   'assets/icons/badge-96.png',
   'assets/img/med-placeholder.svg',

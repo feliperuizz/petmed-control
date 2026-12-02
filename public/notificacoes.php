@@ -2,6 +2,19 @@
 require __DIR__ . '/../src/bootstrap.php';
 require_login();
 $count = (int) q('SELECT COUNT(*) FROM push_subscriptions WHERE active = 1')->fetchColumn();
+
+// Diagnóstico: o cron está rodando? Quais lembretes saíram por último?
+$cronLast = setting('cron_last_run');
+$cronAgo = $cronLast ? time() - strtotime($cronLast) : null;
+$cronOk = $cronAgo !== null && $cronAgo < 180;
+$cronError = setting('cron_last_error');
+$lastEvents = q("SELECT e.stage, e.sent, e.push_ok, e.push_failed, e.created_at, m.name, p.name AS pet_name
+                   FROM notification_events e JOIN doses d ON d.id = e.dose_id
+                   JOIN medications m ON m.id = d.medication_id JOIN pets p ON p.id = m.pet_id
+                  ORDER BY e.id DESC LIMIT 6")->fetchAll();
+$pushLog = is_file(ROOT . '/storage/logs/push.log') ? array_slice(file(ROOT . '/storage/logs/push.log', FILE_IGNORE_NEW_LINES), -3) : [];
+$stageNames = ['pre' => 'antecipado', 'due' => 'horário', 'r5' => '+5 min', 'r15' => '+15 min', 'late' => 'atraso'];
+
 page_header('Notificações', 'configuracoes');
 ?>
 <h1 class="h4 fw-bold mb-3"><i class="bi bi-bell text-primary"></i> Notificações e instalação</h1>
@@ -55,9 +68,48 @@ page_header('Notificações', 'configuracoes');
       <div class="card-header"><i class="bi bi-broadcast"></i> Teste geral</div>
       <div class="card-body">
         <p class="mb-2"><b><?= $count ?></b> aparelho(s) ativo(s) recebem os lembretes.</p>
-        <button class="btn btn-outline-primary" id="btnTestAll" <?= $count ? '' : 'disabled' ?>><i class="bi bi-send-check"></i> Enviar teste para todos</button>
-        <a href="configuracoes.php?tab=dispositivos" class="btn btn-link">Gerenciar aparelhos</a>
-        <div id="testResult" class="mt-3"></div>
+        <div class="d-flex flex-wrap gap-2">
+          <button class="btn btn-outline-primary" id="btnTestAll" <?= $count ? '' : 'disabled' ?>><i class="bi bi-send-check"></i> Enviar teste para todos</button>
+          <button class="btn btn-outline-success" id="btnTestDose" <?= $count ? '' : 'disabled' ?>><i class="bi bi-capsule"></i> Simular lembrete de remédio</button>
+        </div>
+        <div class="form-text">A simulação usa exatamente o formato do lembrete real (com os botões Administrado / Adiar).</div>
+        <a href="configuracoes.php?tab=dispositivos" class="btn btn-link px-0">Gerenciar aparelhos</a>
+        <div id="testResult" class="mt-2"></div>
+      </div>
+    </div>
+
+    <div class="card section-card mb-3">
+      <div class="card-header"><i class="bi bi-activity"></i> Verificador automático (servidor)</div>
+      <div class="card-body">
+        <?php if ($cronOk): ?>
+          <div class="text-success fw-semibold"><i class="bi bi-check-circle-fill"></i> Funcionando · última verificação <?= e(fmt_relative($cronLast)) ?></div>
+        <?php elseif ($cronLast): ?>
+          <div class="text-danger fw-semibold"><i class="bi bi-x-octagon-fill"></i> Parado desde <?= fmt_datetime($cronLast) ?></div>
+          <div class="small text-body-secondary">Os lembretes dos remédios não estão saindo. No servidor, veja <code>storage/logs/cron.log</code>.</div>
+        <?php else: ?>
+          <div class="text-danger fw-semibold"><i class="bi bi-x-octagon-fill"></i> Nunca rodou</div>
+          <div class="small text-body-secondary">O cron do servidor (<code>/etc/cron.d/petmed</code>) não está executando. Sem ele, só os testes chegam.</div>
+        <?php endif; ?>
+        <?php if ($cronError): ?><div class="small text-danger mt-1">Último erro: <?= e($cronError) ?></div><?php endif; ?>
+
+        <div class="small fw-semibold mt-3 mb-1">Últimos lembretes enviados</div>
+        <?php if (!$lastEvents): ?><div class="small text-body-secondary">Nenhum ainda.</div><?php endif; ?>
+        <ul class="list-unstyled small mb-0">
+          <?php foreach ($lastEvents as $ev): ?>
+            <li class="d-flex justify-content-between border-top py-1 gap-2">
+              <span class="text-truncate"><?= e($ev['name']) ?><?= multi_pets() ? ' · ' . e($ev['pet_name']) : '' ?> <span class="text-body-secondary">(<?= e($stageNames[$ev['stage']] ?? 'adiado') ?>)</span></span>
+              <span class="text-nowrap"><?= fmt_datetime($ev['created_at']) ?>
+                <?php if (!$ev['sent']): ?><span class="badge text-bg-light">pulado</span>
+                <?php elseif ($ev['push_failed'] && !$ev['push_ok']): ?><span class="badge text-bg-danger">falhou</span>
+                <?php elseif (!$ev['push_ok']): ?><span class="badge text-bg-warning">0 aparelhos</span>
+                <?php else: ?><span class="badge text-bg-success"><?= (int) $ev['push_ok'] ?> ok</span><?php endif; ?></span>
+            </li>
+          <?php endforeach; ?>
+        </ul>
+        <?php if ($pushLog): ?>
+          <div class="small fw-semibold mt-3 mb-1">Erros recentes do push</div>
+          <pre class="small bg-body-tertiary p-2 rounded mb-0" style="white-space:pre-wrap"><?= e(implode("\n", $pushLog)) ?></pre>
+        <?php endif; ?>
       </div>
     </div>
 

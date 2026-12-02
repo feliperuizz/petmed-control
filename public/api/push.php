@@ -46,6 +46,21 @@ try {
                 'msg' => $r['total'] ? "Enviado para {$r['ok']} de {$r['total']} aparelho(s)." : 'Nenhum aparelho inscrito.',
                 'errors' => $r['errors'],
             ]);
+
+        case 'test_dose':
+            // Mesmo caminho do cron (mesmo formato, botões e "topic"), usando a próxima dose real como exemplo
+            $d = q(DOSE_SELECT . " WHERE d.status = 'pending' AND m.status = 'active' AND d.scheduled_at >= NOW() - INTERVAL 1 HOUR
+                     ORDER BY d.scheduled_at LIMIT 1")->fetch();
+            if (!$d) json_out(['ok' => false, 'error' => 'Cadastre um remédio ativo para simular o lembrete.']);
+            $payload = build_push_payload($d, 'due');
+            $payload['title'] = '🧪 ' . $payload['title'];
+            $payload['tag'] = 'petmed-sim';
+            $r = push_send($payload, null, 'sim' . $d['id']);
+            json_out([
+                'ok'  => $r['ok'] > 0,
+                'msg' => $r['total'] ? "Lembrete simulado de {$d['name']} enviado para {$r['ok']} de {$r['total']} aparelho(s)." : 'Nenhum aparelho inscrito.',
+                'errors' => $r['errors'],
+            ]);
     }
 } catch (RuntimeException $ex) {
     json_out(['ok' => false, 'error' => $ex->getMessage()], 422);

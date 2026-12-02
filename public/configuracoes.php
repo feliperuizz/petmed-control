@@ -3,14 +3,13 @@ require __DIR__ . '/../src/bootstrap.php';
 $user = require_login();
 
 $tabs = [
-    'pet'          => ['Pet', 'bi-heart'],
+    'pet'          => ['Pets', 'bi-heart'],
     'alertas'      => ['Alertas', 'bi-bell'],
     'dispositivos' => ['Dispositivos', 'bi-phone'],
     'alexa'        => ['Alexa', 'bi-speaker'],
     'conta'        => ['Conta', 'bi-person-lock'],
 ];
 $tab = isset($tabs[$_GET['tab'] ?? '']) ? $_GET['tab'] : 'pet';
-$pet = pet();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
@@ -18,7 +17,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         switch ($form) {
             case 'pet':
-                $photo = $pet['photo'] ?? null;
+                $editing = pet_by_id((int) post('id'));
+                $photo = $editing['photo'] ?? null;
                 if ($new = upload_image('photo', 'pets')) {
                     delete_upload($photo);
                     $photo = $new;
@@ -26,16 +26,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     delete_upload($photo);
                     $photo = null;
                 }
-                $name = (string) post('name');
+                $name = mb_substr((string) post('name'), 0, 80);
                 if ($name === '') throw new RuntimeException('Informe o nome do pet.');
                 $weight = post('weight_kg') !== '' ? (float) str_replace(',', '.', (string) post('weight_kg')) : null;
                 $vals = [$name, post('species') ?: 'Cachorro', post('breed') ?: null, post('birth_date') ?: null, $weight, $photo, post('notes') ?: null];
-                if ($pet) {
-                    q('UPDATE pets SET name=?, species=?, breed=?, birth_date=?, weight_kg=?, photo=?, notes=? WHERE id=?', [...$vals, $pet['id']]);
+                if ($editing) {
+                    q('UPDATE pets SET name=?, species=?, breed=?, birth_date=?, weight_kg=?, photo=?, notes=? WHERE id=?', [...$vals, $editing['id']]);
+                    $petId = (int) $editing['id'];
+                    flash("Dados de $name atualizados.");
                 } else {
                     q('INSERT INTO pets (name, species, breed, birth_date, weight_kg, photo, notes) VALUES (?,?,?,?,?,?,?)', $vals);
+                    $petId = (int) db()->lastInsertId();
+                    flash("$name foi adicionado! Agora cadastre os remédios dele.");
                 }
-                flash('Dados do pet atualizados.');
+                redirect('configuracoes.php?tab=pet&pet_id=' . $petId);
+
+            case 'pet_delete':
+                $del = pet_by_id((int) post('id'));
+                if (!$del) throw new RuntimeException('Pet não encontrado.');
+                if (count(pets_all()) < 2) throw new RuntimeException('É preciso ter pelo menos um pet cadastrado.');
+                foreach (q('SELECT photo FROM medications WHERE pet_id = ?', [$del['id']])->fetchAll(PDO::FETCH_COLUMN) as $ph) {
+                    delete_upload($ph);
+                }
+                q('DELETE FROM pets WHERE id = ?', [$del['id']]); // remédios e doses saem junto (ON DELETE CASCADE)
+                delete_upload($del['photo']);
+                unset($_SESSION['pet_filter']);
+                flash("{$del['name']} foi removido, junto com os remédios e o histórico dele.", 'warning');
                 break;
 
             case 'alertas':
@@ -134,28 +150,46 @@ page_header('Ajustes', 'configuracoes');
   <?php endforeach; ?>
 </ul>
 
-<?php if ($tab === 'pet'): ?>
+<?php if ($tab === 'pet'):
+    $pets = pets_all();
+    $petParam = $_GET['pet_id'] ?? '';
+    $pet = $petParam === 'new' ? null : (pet_by_id((int) $petParam) ?? reset($pets) ?: null); ?>
+<div class="pet-list mb-3">
+  <?php foreach ($pets as $pid => $pp): ?>
+    <a href="?tab=pet&pet_id=<?= $pid ?>" class="pet-card <?= $pet && (int) $pet['id'] === $pid ? 'active' : '' ?>">
+      <img src="<?= e(pet_photo($pp)) ?>" alt=""><span class="text-truncate"><?= e($pp['name']) ?></span>
+    </a>
+  <?php endforeach; ?>
+  <a href="?tab=pet&pet_id=new" class="pet-card add <?= !$pet ? 'active' : '' ?>"><span class="pet-add-icon"><i class="bi bi-plus-lg"></i></span><span>Adicionar pet</span></a>
+</div>
 <form method="post" enctype="multipart/form-data" class="card section-card"><div class="card-body">
-  <?= csrf_field() ?><input type="hidden" name="form" value="pet">
+  <?= csrf_field() ?><input type="hidden" name="form" value="pet"><input type="hidden" name="id" value="<?= (int) ($pet['id'] ?? 0) ?>">
+  <h2 class="h5 fw-bold mb-3"><?= $pet ? 'Dados de ' . e($pet['name']) : 'Novo pet' ?></h2>
   <div class="row g-4">
     <div class="col-md-4 text-center">
-      <img src="<?= e($pet && $pet['photo'] ? $pet['photo'] : 'assets/img/pet-placeholder.svg') ?>" class="pet-photo-lg mb-3" id="photoPreview" alt="">
+      <img src="<?= e(pet_photo($pet)) ?>" class="pet-photo-lg mb-3" id="photoPreview" alt="">
       <input type="file" name="photo" id="photoInput" accept="image/*" class="form-control form-control-sm">
       <?php if (!empty($pet['photo'])): ?><div class="form-check mt-2 text-start"><input class="form-check-input" type="checkbox" name="remove_photo" value="1" id="rmp"><label for="rmp" class="form-check-label small">Remover foto</label></div><?php endif; ?>
     </div>
     <div class="col-md-8">
       <div class="row g-2">
-        <div class="col-md-6"><label class="form-label">Nome *</label><input class="form-control" name="name" required value="<?= e($pet['name'] ?? '') ?>"></div>
+        <div class="col-md-6"><label class="form-label">Nome *</label><input class="form-control" name="name" required maxlength="80" value="<?= e($pet['name'] ?? '') ?>"></div>
         <div class="col-md-6"><label class="form-label">Espécie</label><input class="form-control" name="species" value="<?= e($pet['species'] ?? 'Cachorro') ?>"></div>
         <div class="col-md-6"><label class="form-label">Raça</label><input class="form-control" name="breed" value="<?= e($pet['breed'] ?? '') ?>"></div>
         <div class="col-6 col-md-3"><label class="form-label">Nascimento</label><input type="date" class="form-control" name="birth_date" value="<?= e($pet['birth_date'] ?? '') ?>"></div>
         <div class="col-6 col-md-3"><label class="form-label">Peso (kg)</label><input class="form-control" name="weight_kg" inputmode="decimal" value="<?= e(isset($pet['weight_kg']) ? str_replace('.', ',', (string) (float) $pet['weight_kg']) : '') ?>"></div>
         <div class="col-12"><label class="form-label">Observações</label><textarea class="form-control" name="notes" rows="3" placeholder="Alergias, veterinário, telefone..."><?= e($pet['notes'] ?? '') ?></textarea></div>
       </div>
-      <button class="btn btn-primary mt-3"><i class="bi bi-check-lg"></i> Salvar</button>
+      <button class="btn btn-primary mt-3"><i class="bi bi-check-lg"></i> <?= $pet ? 'Salvar' : 'Adicionar pet' ?></button>
     </div>
   </div>
 </div></form>
+<?php if ($pet && count($pets) > 1): ?>
+  <form method="post" class="mt-3 text-end" onsubmit="return confirm('Remover <?= e(addslashes($pet['name'])) ?>? Os remédios e todo o histórico dele também serão apagados.')">
+    <?= csrf_field() ?><input type="hidden" name="form" value="pet_delete"><input type="hidden" name="id" value="<?= (int) $pet['id'] ?>">
+    <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i> Remover <?= e($pet['name']) ?></button>
+  </form>
+<?php endif; ?>
 
 <?php elseif ($tab === 'alertas'): ?>
 <form method="post" class="card section-card"><div class="card-body">

@@ -18,10 +18,10 @@ switch ($status) {
     case 'skipped': $where[] = "d.status = 'skipped'"; break;
     case 'late':    $where[] = "d.status IN ('pending','postponed')"; break;
 }
-$sql = "SELECT d.*, m.name, m.dosage, m.unit, m.photo, m.admin_type, u.name AS user_name
-          FROM doses d JOIN medications m ON m.id = d.medication_id
+$sql = "SELECT d.*, m.name, m.dosage, m.unit, m.photo, m.admin_type, u.name AS user_name, p.name AS pet_name, p.photo AS pet_photo
+          FROM doses d JOIN medications m ON m.id = d.medication_id JOIN pets p ON p.id = m.pet_id
           LEFT JOIN users u ON u.id = d.confirmed_by
-         WHERE " . implode(' AND ', $where) . ' ORDER BY d.scheduled_at DESC LIMIT 1000';
+         WHERE " . implode(' AND ', $where) . pet_where($params) . ' ORDER BY d.scheduled_at DESC LIMIT 1000';
 $rows = q($sql, $params)->fetchAll();
 
 if (isset($_GET['csv'])) {
@@ -29,10 +29,10 @@ if (isset($_GET['csv'])) {
     header('Content-Disposition: attachment; filename="historico-petmed-' . $from . '-a-' . $to . '.csv"');
     $out = fopen('php://output', 'w');
     fwrite($out, "\xEF\xBB\xBF");
-    fputcsv($out, ['Medicamento', 'Dosagem', 'Programado', 'Administrado em', 'Situação', 'Atraso (min)', 'Observações', 'Registrado por'], ';');
+    fputcsv($out, ['Pet', 'Medicamento', 'Dosagem', 'Programado', 'Administrado em', 'Situação', 'Atraso (min)', 'Observações', 'Registrado por'], ';');
     foreach ($rows as $r) {
         $delay = $r['administered_at'] ? (int) round((strtotime($r['administered_at']) - strtotime($r['scheduled_at'])) / 60) : '';
-        fputcsv($out, [$r['name'], dosage_text($r), fmt_datetime($r['scheduled_at']), fmt_datetime($r['administered_at']),
+        fputcsv($out, [$r['pet_name'], $r['name'], dosage_text($r), fmt_datetime($r['scheduled_at']), fmt_datetime($r['administered_at']),
             STATE_INFO[dose_state($r)][0], $delay, $r['notes'], $r['user_name']], ';');
     }
     exit;
@@ -52,11 +52,13 @@ foreach ($rows as $r) {
 }
 $total = $summary['done'] + $summary['skipped'] + $summary['late'];
 $adherence = $total ? round(100 * $summary['done'] / $total) : null;
-$meds = q('SELECT id, name FROM medications ORDER BY name')->fetchAll();
+$mp = [];
+$meds = q('SELECT m.id, m.name FROM medications m WHERE 1=1' . pet_where($mp) . ' ORDER BY m.name', $mp)->fetchAll();
 
 page_header('Histórico', 'historico');
 ?>
 <h1 class="h4 fw-bold mb-3"><i class="bi bi-clock-history text-primary"></i> Histórico</h1>
+<?= pet_filter_bar(['from' => $from, 'to' => $to, 'status' => $status]) ?>
 
 <form class="card section-card mb-3" method="get">
   <div class="card-body row g-2 align-items-end">
@@ -94,7 +96,7 @@ page_header('Histórico', 'historico');
         <?php foreach ($rows as $r): $st = dose_state($r);
             $delay = $r['administered_at'] ? (int) round((strtotime($r['administered_at']) - strtotime($r['scheduled_at'])) / 60) : null; ?>
           <tr onclick="location.href='dose.php?id=<?= (int) $r['id'] ?>'" role="button">
-            <td data-label="Remédio"><div class="d-flex align-items-center gap-2"><img src="<?= e(photo_url($r['photo'])) ?>" class="dose-thumb sm" alt=""><div><div class="fw-semibold"><?= e($r['name']) ?></div><small class="text-body-secondary"><?= e(dosage_text($r)) ?></small></div></div></td>
+            <td data-label="Remédio"><div class="d-flex align-items-center gap-2"><img src="<?= e(photo_url($r['photo'])) ?>" class="dose-thumb sm" alt=""><div><?= pet_tag($r) ?><div class="fw-semibold"><?= e($r['name']) ?></div><small class="text-body-secondary"><?= e(dosage_text($r)) ?></small></div></div></td>
             <td data-label="Programado"><?= fmt_datetime($r['scheduled_at']) ?></td>
             <td data-label="Administrado"><?= fmt_datetime($r['administered_at']) ?>
               <?php if ($delay !== null && abs($delay) > 5): ?><small class="<?= $delay > 30 ? 'text-danger' : 'text-body-secondary' ?>">(<?= $delay > 0 ? '+' : '' ?><?= $delay ?> min)</small><?php endif; ?></td>

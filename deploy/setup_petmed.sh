@@ -101,5 +101,12 @@ if ! sudo grep -q "listen 443" /etc/nginx/sites-available/petmed; then
 fi
 
 echo
+echo "== Verificando o cron (deve aparecer 'ok ...')"
+sudo rm -f "$APP/storage/cron.lock"
+sudo chown -R www-data:www-data "$APP/storage"
+sudo -u www-data php$PHPV "$APP/cron/send_notifications.php" -v || echo "!! O cron falhou. Veja a mensagem acima."
+systemctl is-active --quiet cron || { echo "!! O serviço cron estava parado. Ligando..."; sudo systemctl enable --now cron; }
+
+echo
 echo "Pronto! Abra https://$DOMAIN no navegador para criar o usuário e o perfil do pet."
 echo "Logs: $APP/storage/logs/cron.log"

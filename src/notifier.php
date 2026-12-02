@@ -34,9 +34,11 @@ function run_notifier(?DateTimeImmutable $now = null): array
 
     $doses = q("
         SELECT d.id, d.scheduled_at, d.status, d.snooze_until, d.snooze_count,
-               m.id AS med_id, m.name, m.dosage, m.unit, m.instructions, m.photo, m.admin_type
+               m.id AS med_id, m.name, m.dosage, m.unit, m.instructions, m.photo, m.admin_type,
+               p.name AS pet_name, p.photo AS pet_photo
           FROM doses d
           JOIN medications m ON m.id = d.medication_id
+          JOIN pets p ON p.id = m.pet_id
          WHERE m.status = 'active'
            AND (
                 (d.status = 'pending'   AND d.scheduled_at <= ? + INTERVAL ? MINUTE AND d.scheduled_at >= ? - INTERVAL 6 HOUR)
@@ -120,8 +122,8 @@ function send_dose_notification(array $d, string $stage): ?array
 
 function build_push_payload(array $d, string $stage): array
 {
-    $pet = pet();
-    $petName = $pet['name'] ?? 'seu pet';
+    $petName = $d['pet_name'] ?? 'seu pet';
+    $petPhoto = $d['pet_photo'] ?? null;
     $dose = dosage_text($d);
     $time = fmt_time($d['scheduled_at']);
     $instr = trim((string) $d['instructions']);
@@ -131,15 +133,15 @@ function build_push_payload(array $d, string $stage): array
 
     $isReminder = in_array($stage, ['r5', 'r15', 'late'], true);
     $title = match (true) {
-        $stage === 'pre' => '🔔 Daqui a ' . (int) setting('advance_minutes') . " min: {$d['name']}",
-        $stage === 'r5', $stage === 'r15' => "⏰ Lembrete: {$d['name']} ainda não confirmado",
-        $stage === 'late' => "⚠️ Dose atrasada: {$d['name']}",
-        str_starts_with($stage, 'snooze') => '⏰ Hora do remédio adiado!',
-        default => '🐶 HORA DO REMÉDIO!',
+        $stage === 'pre' => '🔔 Daqui a ' . (int) setting('advance_minutes') . " min: {$d['name']} ($petName)",
+        $stage === 'r5', $stage === 'r15' => "⏰ Lembrete: {$d['name']} de $petName ainda não confirmado",
+        $stage === 'late' => "⚠️ Dose atrasada: {$d['name']} ($petName)",
+        str_starts_with($stage, 'snooze') => "⏰ Hora do remédio adiado de $petName!",
+        default => "🐶 HORA DO REMÉDIO DE " . mb_strtoupper($petName) . '!',
     };
     $lines = $isReminder
         ? ["{$d['name']} de $petName estava programado para as $time.", "Dosagem: $dose."]
-        : ["Está na hora de administrar o {$d['name']} ($petName).", "Dosagem: $dose."];
+        : ["Está na hora de dar {$d['name']} para $petName.", "Dosagem: $dose."];
     if ($instr !== '') {
         $lines[] = "Orientação: $instr";
     }
@@ -147,7 +149,7 @@ function build_push_payload(array $d, string $stage): array
     return [
         'title'   => $title,
         'body'    => implode("\n", $lines),
-        'icon'    => $pet && $pet['photo'] ? app_url($pet['photo']) : app_url('assets/icons/icon-192.png'),
+        'icon'    => $petPhoto ? app_url($petPhoto) : app_url('assets/icons/icon-192.png'),
         'image'   => $d['photo'] ? app_url($d['photo']) : null,
         'badge'   => app_url('assets/icons/badge-96.png'),
         'tag'     => 'dose-' . $d['id'],
@@ -164,10 +166,10 @@ function build_push_payload(array $d, string $stage): array
 
 function build_spoken_message(array $d, string $stage): string
 {
-    $petName = pet()['name'] ?? 'seu cachorro';
+    $petName = $d['pet_name'] ?? 'seu cachorro';
     $dose = dosage_text($d);
     if (in_array($stage, ['r5', 'r15', 'late'], true)) {
-        return "Alerta! Você ainda não confirmou a administração de {$d['name']}, programada para as "
+        return "Alerta! Você ainda não confirmou o {$d['name']} de $petName, programado para as "
             . spoken_time($d['scheduled_at']) . '.';
     }
     if ($stage === 'pre') {

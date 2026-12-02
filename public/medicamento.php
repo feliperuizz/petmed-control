@@ -14,7 +14,7 @@ $form = $med ?: [
     'name' => '', 'description' => '', 'dosage' => '', 'unit' => '', 'admin_type' => 'oral_comprimido',
     'instructions' => '', 'photo' => null, 'start_date' => date('Y-m-d'), 'end_date' => null,
     'frequency' => '1x', 'schedule_type' => 'times', 'interval_hours' => 8, 'interval_start' => '08:00',
-    'weekdays' => 127, 'status' => 'active',
+    'weekdays' => 127, 'status' => 'active', 'pet_id' => (int) (pet()['id'] ?? 0),
 ];
 $times = $med ? med_times($id) : ['08:00'];
 
@@ -33,6 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'interval_hours' => (int) post('interval_hours'),
         'interval_start' => (string) post('interval_start'),
         'status'         => in_array(post('status'), ['active', 'paused', 'finished'], true) ? post('status') : 'active',
+        'pet_id'         => (int) post('pet_id') ?: (int) $form['pet_id'],
     ]);
     $mask = 0;
     foreach ((array) ($_POST['weekdays'] ?? []) as $wd) {
@@ -50,6 +51,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $times = array_values(array_unique($times));
     sort($times);
 
+    if (!pet_by_id((int) $form['pet_id'])) $errors[] = 'Escolha para qual pet é o remédio.';
     if ($form['name'] === '') $errors[] = 'Informe o nome do remédio.';
     if ($form['dosage'] === '') $errors[] = 'Informe a dosagem.';
     if ($form['unit'] === '') $errors[] = 'Informe a unidade (ex.: gotas, comprimido, ml).';
@@ -95,15 +97,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $form['schedule_type'],
             $form['schedule_type'] === 'interval' ? $form['interval_hours'] : null,
             $form['schedule_type'] === 'interval' ? $form['interval_start'] : null,
-            $mask, $form['status'],
+            $mask, $form['status'], (int) $form['pet_id'],
         ];
         if ($med) {
             q('UPDATE medications SET name=?, description=?, dosage=?, unit=?, admin_type=?, instructions=?, photo=?, start_date=?, end_date=?,
-               frequency=?, schedule_type=?, interval_hours=?, interval_start=?, weekdays=?, status=? WHERE id = ?', [...$params, $id]);
+               frequency=?, schedule_type=?, interval_hours=?, interval_start=?, weekdays=?, status=?, pet_id=? WHERE id = ?', [...$params, $id]);
         } else {
-            $petId = (int) (pet()['id'] ?? 0);
             q('INSERT INTO medications (name, description, dosage, unit, admin_type, instructions, photo, start_date, end_date,
-               frequency, schedule_type, interval_hours, interval_start, weekdays, status, pet_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', [...$params, $petId]);
+               frequency, schedule_type, interval_hours, interval_start, weekdays, status, pet_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', $params);
             $id = (int) $pdo->lastInsertId();
         }
         q('DELETE FROM medication_times WHERE medication_id = ?', [$id]);
@@ -134,6 +135,17 @@ $wdMask = (int) $form['weekdays'];
 
   <div class="col-lg-7">
     <div class="card section-card mb-3"><div class="card-header"><i class="bi bi-info-circle"></i> Dados do remédio</div><div class="card-body">
+      <?php if (multi_pets()): ?>
+        <label class="form-label">Para qual pet? *</label>
+        <div class="d-flex flex-wrap gap-2 mb-3">
+          <?php foreach (pets_all() as $pid => $pp): ?>
+            <input type="radio" class="btn-check" name="pet_id" id="pet_<?= $pid ?>" value="<?= $pid ?>" <?= (int) $form['pet_id'] === $pid ? 'checked' : '' ?> required>
+            <label class="btn btn-outline-primary pet-pick" for="pet_<?= $pid ?>"><img src="<?= e(pet_photo($pp)) ?>" alt=""> <?= e($pp['name']) ?></label>
+          <?php endforeach; ?>
+        </div>
+      <?php else: ?>
+        <input type="hidden" name="pet_id" value="<?= (int) $form['pet_id'] ?>">
+      <?php endif; ?>
       <div class="mb-3">
         <label class="form-label">Nome do medicamento *</label>
         <input class="form-control form-control-lg" name="name" required maxlength="120" value="<?= e($form['name']) ?>" placeholder="Ex.: Colírio Tobramicina">

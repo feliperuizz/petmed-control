@@ -38,6 +38,7 @@ function render_dashboard_body(array $data, ?array $pet): void
               <img src="<?= e(photo_url($nextDose['photo'])) ?>" alt="" class="next-thumb">
               <div class="flex-grow-1">
                 <div class="next-time"><?= fmt_time($nextDose['scheduled_at']) ?> <small><?= e(fmt_day($nextDose['scheduled_at'])) ?></small></div>
+                <?= pet_tag($nextDose) ?>
                 <div class="fs-5 fw-semibold"><?= e($nextDose['name']) ?></div>
                 <div class="text-body-secondary"><?= e(dosage_text($nextDose)) ?> · <span class="countdown" data-at="<?= e(date('c', strtotime($nextDose['scheduled_at']))) ?>"><?= e(fmt_relative($nextDose['scheduled_at'])) ?></span></div>
               </div>
@@ -46,7 +47,7 @@ function render_dashboard_body(array $data, ?array $pet): void
               <div class="mt-3 small text-body-secondary">Depois:</div>
               <ul class="list-unstyled mb-0 mt-1">
                 <?php foreach (array_slice($next, 1) as $n): ?>
-                  <li class="d-flex justify-content-between border-top py-2"><span><?= e($n['name']) ?> <span class="text-body-secondary">· <?= e(dosage_text($n)) ?></span></span><span class="fw-semibold"><?= e(fmt_day($n['scheduled_at'])) ?> <?= fmt_time($n['scheduled_at']) ?></span></li>
+                  <li class="d-flex justify-content-between border-top py-2"><span><?= e($n['name']) ?><?= multi_pets() && !pet_filter() ? ' <span class="text-body-secondary">(' . e($n['pet_name']) . ')</span>' : '' ?> <span class="text-body-secondary">· <?= e(dosage_text($n)) ?></span></span><span class="fw-semibold"><?= e(fmt_day($n['scheduled_at'])) ?> <?= fmt_time($n['scheduled_at']) ?></span></li>
                 <?php endforeach; ?>
               </ul>
             <?php endif; ?>
@@ -68,7 +69,7 @@ function render_dashboard_body(array $data, ?array $pet): void
                 <li class="tl-<?= $st ?>">
                   <a href="dose.php?id=<?= (int) $d['id'] ?>" class="tl-item">
                     <span class="tl-time"><?= fmt_time($d['scheduled_at']) ?></span>
-                    <span class="tl-name"><?= e($d['name']) ?> <small class="text-body-secondary"><?= e(dosage_text($d)) ?></small></span>
+                    <span class="tl-name"><?= pet_tag($d) ?><?= e($d['name']) ?> <small class="text-body-secondary"><?= e(dosage_text($d)) ?></small></span>
                     <?= state_badge($st) ?>
                   </a>
                 </li>
@@ -87,7 +88,7 @@ function render_dashboard_body(array $data, ?array $pet): void
           <?php foreach ($recent as $d): $st = dose_state($d); ?>
             <a href="dose.php?id=<?= (int) $d['id'] ?>" class="list-group-item list-group-item-action d-flex align-items-center gap-2">
               <img src="<?= e(photo_url($d['photo'])) ?>" class="dose-thumb sm" alt="">
-              <div class="flex-grow-1 min-w-0"><div class="text-truncate"><?= e($d['name']) ?></div>
+              <div class="flex-grow-1 min-w-0"><div class="text-truncate"><?= e($d['name']) ?><?= multi_pets() ? ' <small class="text-body-secondary">· ' . e($d['pet_name']) . '</small>' : '' ?></div>
                 <small class="text-body-secondary"><?= e(fmt_day($d['scheduled_at'])) ?> <?= fmt_time($d['scheduled_at']) ?><?= $d['administered_at'] ? ' · dado ' . fmt_time($d['administered_at']) : '' ?></small></div>
               <?= state_badge($st) ?>
             </a>
@@ -106,16 +107,29 @@ if (isset($_GET['partial'])) {
 }
 
 page_header('Início', 'index');
+$allPets = multi_pets() && !pet_filter();
 ?>
 <section class="pet-hero mb-3">
-  <img src="<?= e($pet && $pet['photo'] ? $pet['photo'] : 'assets/img/pet-placeholder.svg') ?>" class="pet-photo" alt="Foto de <?= e($pet['name'] ?? 'pet') ?>">
-  <div class="flex-grow-1">
+  <?php if ($allPets): ?>
+    <div class="pet-stack">
+      <?php foreach (array_slice(pets_all(), 0, 4) as $p): ?><img src="<?= e(pet_photo($p)) ?>" alt="<?= e($p['name']) ?>"><?php endforeach; ?>
+    </div>
+  <?php else: ?>
+    <img src="<?= e(pet_photo($pet)) ?>" class="pet-photo" alt="Foto de <?= e($pet['name'] ?? 'pet') ?>">
+  <?php endif; ?>
+  <div class="flex-grow-1 min-w-0">
     <div class="small opacity-75"><?= date('H') < 12 ? 'Bom dia' : (date('H') < 18 ? 'Boa tarde' : 'Boa noite') ?>!</div>
-    <h1 class="h3 fw-bold mb-0"><?= e($pet['name'] ?? 'Meu pet') ?></h1>
-    <div class="small opacity-75"><?= e(implode(' · ', array_filter([$pet['breed'] ?? '', pet_age($pet['birth_date'] ?? null), !empty($pet['weight_kg']) ? str_replace('.', ',', (string) (float) $pet['weight_kg']) . ' kg' : '']))) ?></div>
+    <?php if ($allPets): ?>
+      <h1 class="h3 fw-bold mb-0">Seus pets</h1>
+      <div class="small opacity-75 text-truncate"><?= e(implode(', ', array_column(pets_all(), 'name'))) ?></div>
+    <?php else: ?>
+      <h1 class="h3 fw-bold mb-0"><?= e($pet['name'] ?? 'Meu pet') ?></h1>
+      <div class="small opacity-75"><?= e(implode(' · ', array_filter([$pet['breed'] ?? '', pet_age($pet['birth_date'] ?? null), !empty($pet['weight_kg']) ? str_replace('.', ',', (string) (float) $pet['weight_kg']) . ' kg' : '']))) ?></div>
+    <?php endif; ?>
   </div>
   <a href="medicamento.php" class="btn btn-light fw-semibold d-none d-sm-inline-block"><i class="bi bi-plus-lg"></i> Remédio</a>
 </section>
+<?= pet_filter_bar() ?>
 
 <div id="pushBanner" class="d-none">
   <div class="alert alert-warning d-flex align-items-center gap-2">

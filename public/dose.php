@@ -3,8 +3,9 @@ require __DIR__ . '/../src/bootstrap.php';
 $user = require_login();
 
 $id = (int) ($_GET['id'] ?? $_POST['id'] ?? 0);
-$dose = q("SELECT d.*, m.name, m.dosage, m.unit, m.photo, m.admin_type, m.instructions, m.description, m.status AS med_status
-             FROM doses d JOIN medications m ON m.id = d.medication_id WHERE d.id = ?", [$id])->fetch();
+$dose = q("SELECT d.*, m.name, m.dosage, m.unit, m.photo, m.admin_type, m.instructions, m.description, m.status AS med_status,
+                   p.name AS pet_name, p.photo AS pet_photo
+             FROM doses d JOIN medications m ON m.id = d.medication_id JOIN pets p ON p.id = m.pet_id WHERE d.id = ?", [$id])->fetch();
 if (!$dose) {
     flash('Dose não encontrada.', 'danger');
     redirect('index.php');
@@ -39,7 +40,7 @@ page_header($dose['name'], 'index');
       <div class="dose-hero" style="background-image:url('<?= e(photo_url($dose['photo'])) ?>')"></div>
       <div class="card-body">
         <div class="d-flex justify-content-between align-items-start gap-2">
-          <div><h2 class="h3 fw-bold mb-0"><?= e($dose['name']) ?></h2>
+          <div><?= pet_tag($dose) ?><h2 class="h3 fw-bold mb-0"><?= e($dose['name']) ?></h2>
             <div class="text-body-secondary"><i class="bi <?= ADMIN_TYPES[$dose['admin_type']][1] ?>"></i> <?= e(ADMIN_TYPES[$dose['admin_type']][0]) ?></div></div>
           <?= state_badge($state) ?>
         </div>

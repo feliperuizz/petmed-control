@@ -364,13 +364,97 @@ function weekdays_text(int $mask): string
     return implode(', ', $d);
 }
 
+// ---------------------------------------------------------------- pets (vários cachorros)
+
+/** Todos os pets, indexados pelo id. */
+function pets_all(bool $reload = false): array
+{
+    static $all = null;
+    if ($all === null || $reload) {
+        $all = [];
+        foreach (q('SELECT * FROM pets ORDER BY id')->fetchAll() as $p) {
+            $all[(int) $p['id']] = $p;
+        }
+    }
+    return $all;
+}
+
+function pet_by_id(int $id): ?array
+{
+    return pets_all()[$id] ?? null;
+}
+
+function multi_pets(): bool
+{
+    return count(pets_all()) > 1;
+}
+
+/**
+ * Pet em destaque: o filtrado no momento ou, sem filtro, o primeiro cadastrado.
+ * Usado no cabeçalho e como padrão em formulários.
+ */
 function pet(): ?array
 {
-    static $p = false;
-    if ($p === false) {
-        $p = q('SELECT * FROM pets ORDER BY id LIMIT 1')->fetch() ?: null;
+    $f = PHP_SAPI === 'cli' ? 0 : pet_filter();
+    return $f ? pet_by_id($f) : (array_values(pets_all())[0] ?? null);
+}
+
+/**
+ * Filtro de pet escolhido nas telas (0 = todos). Fica salvo na sessão.
+ * Use ?pet=ID para trocar e ?pet=0 para ver todos.
+ */
+function pet_filter(): int
+{
+    if (isset($_GET['pet']) && ctype_digit((string) $_GET['pet'])) {
+        $_SESSION['pet_filter'] = (int) $_GET['pet'];
     }
-    return $p;
+    $f = (int) ($_SESSION['pet_filter'] ?? 0);
+    if ($f && !pet_by_id($f)) {
+        $f = $_SESSION['pet_filter'] = 0;
+    }
+    return multi_pets() ? $f : 0;
+}
+
+/** Trecho SQL para filtrar pelo pet escolhido (coluna m.pet_id). */
+function pet_where(array &$params, string $col = 'm.pet_id'): string
+{
+    $f = pet_filter();
+    if (!$f) {
+        return '';
+    }
+    $params[] = $f;
+    return " AND $col = ?";
+}
+
+function pet_photo(?array $p): string
+{
+    return $p && $p['photo'] ? $p['photo'] : 'assets/img/pet-placeholder.svg';
+}
+
+/** Barra de "chips" para escolher o pet (só aparece com 2+ pets). */
+function pet_filter_bar(array $keep = []): string
+{
+    if (!multi_pets()) {
+        return '';
+    }
+    $cur = pet_filter();
+    $link = fn(int $id) => '?' . http_build_query(array_merge($keep, ['pet' => $id]));
+    $html = '<div class="pet-chips mb-3" role="tablist" aria-label="Escolher pet">'
+        . '<a href="' . e($link(0)) . '" class="pet-chip ' . ($cur === 0 ? 'active' : '') . '"><i class="bi bi-grid-3x3-gap-fill"></i> Todos</a>';
+    foreach (pets_all() as $id => $p) {
+        $html .= '<a href="' . e($link($id)) . '" class="pet-chip ' . ($cur === $id ? 'active' : '') . '">'
+            . '<img src="' . e(pet_photo($p)) . '" alt=""> ' . e($p['name']) . '</a>';
+    }
+    return $html . '</div>';
+}
+
+/** Selo pequeno com o nome do pet (para listas quando há vários). */
+function pet_tag(array $row): string
+{
+    if (!multi_pets() || empty($row['pet_name'])) {
+        return '';
+    }
+    return '<span class="pet-tag"><img src="' . e(pet_photo(['photo' => $row['pet_photo'] ?? null])) . '" alt="">' . e($row['pet_name']) . '</span>';
 }
 
 function pet_age(?string $birth): string
